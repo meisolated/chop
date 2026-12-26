@@ -16,6 +16,7 @@ import {
 } from "react"
 import {
   LibraryOpenError,
+  isProvider,
   load,
   threads,
   allMessages,
@@ -554,7 +555,10 @@ function Workspace({
       .tools()
       .then((t) => {
         setTools(t)
-        if (!t.Codex && t["Claude Code"]) setDetected("claude")
+        if (!t.Codex)
+          setDetected(
+            t["Claude Code"] ? "claude" : t.Antigravity ? "agy" : "codex"
+          )
       })
       .catch(() => setTools({}))
   }, [])
@@ -705,8 +709,7 @@ function Workspace({
         defaults.reasoning.pick(value)
         break
       case "provider":
-        if (value === "codex" || value === "claude")
-          defaults.pickProvider(value)
+        if (isProvider(value)) defaults.pickProvider(value)
         break
       case "reload":
         location.reload()
@@ -3105,6 +3108,7 @@ function Workspace({
                               j < queueStart
                                 ? undefined
                                 : {
+                                    canSteer: currentJob?.provider !== "agy",
                                     change: currentJob?.inputId
                                       ? (action) =>
                                           changeQueued(

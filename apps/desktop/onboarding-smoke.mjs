@@ -59,6 +59,7 @@ try {
   await fixture({
     Codex: false,
     "Claude Code": false,
+    Antigravity: false,
     FFmpeg: false,
     FFprobe: false,
     Chrome: false,
@@ -114,12 +115,21 @@ try {
   await key("Enter")
   await button("Claude Code").click()
   await expect(p.getByText(/claude.ai\/install/)).toBeVisible()
+  await button("Antigravity").click()
+  await expect(p.getByText(/antigravity.google\/cli\/install\.sh/)).toBeVisible()
+  await shot("guide-agy-missing-dark")
+  await setTheme(app, p, "light")
+  await shot("guide-agy-missing-light")
+  await setTheme(app, p, "dark")
   await p.reload()
   await expect(scene).toBeEmpty()
+  await expect(button("Antigravity")).toHaveAttribute("aria-pressed", "true")
+  await button("Claude Code").click()
   await expect(button("Claude Code")).toHaveAttribute("aria-pressed", "true")
   const tools = {
     Codex: true,
     "Claude Code": true,
+    Antigravity: true,
     FFmpeg: true,
     FFprobe: true,
     Chrome: true,
@@ -129,6 +139,9 @@ try {
   await button("Check again").click()
   await expect(p.getByText("Sign in", { exact: true })).toBeVisible()
   await expect(p.getByText("claude auth login")).toBeVisible()
+  await button("Antigravity").click()
+  await expect(p.getByText("agy login")).toBeVisible()
+  await button("Claude Code").click()
   await fixture(tools)
   await p.evaluate(() => window.dispatchEvent(new Event("focus")))
   await expect(p.getByText("Signed in")).toBeVisible()

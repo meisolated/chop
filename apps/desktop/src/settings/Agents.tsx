@@ -104,6 +104,7 @@ export function Agents({ state }: { state: Preferences }) {
         >
           <option value="codex">Codex</option>
           <option value="claude">Claude Code</option>
+          <option value="agy">Antigravity</option>
         </Select>
         <DefaultModel key={state.provider} state={state} />
         <Select
