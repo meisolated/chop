@@ -60,6 +60,31 @@
         "vite": "^8",
       },
     },
+    "apps/web": {
+      "name": "chop-web",
+      "version": "0.1.0",
+      "dependencies": {
+        "@hugeicons/core-free-icons": "^4.5.0",
+        "chop-desktop": "workspace:*",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+      },
+      "devDependencies": {
+        "@eslint/js": "^10",
+        "@playwright/test": "^1.66.1",
+        "@tailwindcss/vite": "^4",
+        "@types/node": "^24",
+        "@types/react": "^19",
+        "@types/react-dom": "^19",
+        "@vitejs/plugin-react": "^6",
+        "eslint": "^10",
+        "eslint-plugin-react-hooks": "^7.1.1",
+        "globals": "^17",
+        "typescript": "~6.0.2",
+        "typescript-eslint": "^8",
+        "vite": "^8",
+      },
+    },
     "packages/ui": {
       "name": "@workspace/ui",
       "version": "0.0.0",
@@ -753,6 +778,8 @@
     "chardet": ["chardet@2.2.0", "", {}, "sha512-rddelWYNPRrXq6PtNEN2S3f6t9ILzvqaN5pVgi4kqt9jHQaXIial9PznB5iSPVlQSLNaaH22ItWz3EJtQ10+OA=="],
 
     "chop-desktop": ["chop-desktop@workspace:apps/desktop"],
+
+    "chop-web": ["chop-web@workspace:apps/web"],
 
     "chownr": ["chownr@3.0.0", "", {}, "sha512-+IxzY9BZOQd/XuYPRmrvEVjF/nqj5kgT4kEq7VofrDoM1MxoRjEWkrCC3EtLi59TVawxTAn+orJwFQcrqEN1+g=="],
 

@@ -31,6 +31,10 @@ The official download is for Mac. This source tree also runs on 64-bit Windows a
 - Nothing checks for updates. Install a newer build over the old one.
 - Videos live in the `Chop` folder inside your Videos folder. Uninstalling keeps that folder, your drafts and your settings.
 
+### In a browser
+
+[Chop on the web](apps/web/README.md) runs Chop on one computer and opens it from a phone or another computer.
+
 ## Build from source
 
 Install Bun, Node.js 22.19+ and FFmpeg (including ffprobe). On a Mac you also need Node’s development headers and Xcode 26 or later. The Mac build compiles a SwiftUI Settings window and an AppKit popover for editing project media. Windows and Linux skip that step.

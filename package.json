@@ -5,7 +5,8 @@
   "private": true,
   "scripts": {
     "build": "turbo build",
-    "test:unit": "node --test apps/desktop/projects.test.mjs apps/desktop/providers.test.mjs apps/desktop/release.test.mjs",
+    "test:unit": "node --test apps/desktop/projects.test.mjs apps/desktop/providers.test.mjs apps/desktop/release.test.mjs apps/web/test/server.test.mjs apps/web/test/previews.test.mjs",
+    "test:web": "bun run --cwd apps/web test:browser",
     "test:desktop": "node apps/desktop/test-desktop.mjs",
     "dev": "bun run --cwd apps/desktop dev",
     "lint": "turbo lint",

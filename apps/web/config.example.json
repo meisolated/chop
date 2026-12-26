@@ -1,0 +1,15 @@
+{
+  "port": 4760,
+  "mediaPort": 4761,
+  "videos": "~/Videos",
+  "roots": ["~"],
+  "gpu": false,
+  "sites": [
+    {
+      "app": "https://my-computer.example.ts.net:8460",
+      "media": "https://my-computer.example.ts.net:8461",
+      "auth": ["tailscale"],
+      "users": ["me@example.com"]
+    }
+  ]
+}

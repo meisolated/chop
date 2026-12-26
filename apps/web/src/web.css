@@ -1,0 +1,355 @@
+/* The browser version of the workspace. Everything here is on top of the
+   desktop styles, which load later, so each rule names both attributes to win over them. */
+:root[data-web][data-platform] {
+  /* There are no window buttons to leave room for. */
+  --titlebar-end: 0px;
+  --safe-top: env(safe-area-inset-top);
+  --safe-bottom: env(safe-area-inset-bottom);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+
+  & body {
+    overscroll-behavior: none;
+  }
+  & main {
+    height: 100dvh;
+  }
+  & .preview:fullscreen {
+    height: 100dvh;
+  }
+}
+.web-failed {
+  display: grid;
+  place-items: center;
+  height: 100dvh;
+  padding: 24px;
+  text-align: center;
+  font: 16px/1.5 system-ui;
+}
+
+/* Without a pointer nothing can reveal these. */
+@media (hover: none) {
+  :root[data-web][data-platform]
+    :is(.remove, .copy-reply, .row-options button, .archive-action) {
+    opacity: 1;
+  }
+}
+
+@media (width < 720px) {
+  :root[data-web][data-platform] {
+    --page-gutter: 16px;
+    --sidebar-width: min(310px, 84vw);
+    --titlebar: calc(48px + var(--safe-top));
+    --titlebar-start: 6px;
+
+    & main {
+      --pane-gap: 0px;
+      gap: 0;
+      padding: 0;
+    }
+    /* Smaller text makes iPhones zoom into a field that gets focus. */
+    & :is(input:not([type="checkbox"], [type="range"]), textarea, .entry) {
+      font-size: 16px;
+    }
+
+    & header:not(.web-sheet header) {
+      gap: 2px;
+      padding: var(--safe-top) 8px 0 0;
+    }
+    & main > header > button,
+    & main > header .toggle-preview {
+      min-width: 40px;
+      height: 40px;
+      justify-content: center;
+    }
+    /* The browser goes back, and the tabs switch panes. */
+    & main > header nav,
+    & main > header .toggle-preview {
+      display: none;
+    }
+    & main:has(.task-page) > header nav {
+      display: flex;
+      margin-left: 0;
+    }
+    & main > header .window-title {
+      flex: 1;
+      max-width: none;
+      margin-left: 2px !important;
+      background: none;
+      box-shadow: none;
+    }
+    & .window-title button:first-child {
+      display: none;
+    }
+    & .window-title input {
+      flex: 0 1 auto;
+      max-width: 100%;
+      font-weight: 550;
+    }
+    & .window-title .video-options {
+      width: 36px;
+      height: 36px;
+    }
+
+    & aside {
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 20;
+      margin: 0;
+      padding: calc(10px + var(--safe-top)) 8px calc(8px + var(--safe-bottom));
+      background: light-dark(#ececef, #202021);
+      box-shadow: 0 0 40px #0005;
+      transition:
+        translate 0.28s var(--out),
+        visibility 0s;
+    }
+    & .closed aside {
+      margin: 0;
+      opacity: 1;
+      translate: calc(-100% - 40px);
+      transition-delay: 0s, 0.28s;
+    }
+    & aside kbd {
+      display: none;
+    }
+    & aside :is(button, .editing-row) {
+      min-height: 44px;
+      font-size: 15px;
+    }
+    & aside .row-options button {
+      width: 30px;
+      min-height: 0;
+      height: 28px;
+    }
+    & .nav-video .video-title {
+      padding-right: 32px;
+    }
+    & .nav-video:has(.archive-action) .video-detail {
+      padding-right: 34px;
+    }
+    & .foot button {
+      min-width: 44px;
+      justify-content: center;
+    }
+    & .scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 19;
+      border-radius: 0;
+      background: #0006;
+      scale: 1 !important;
+    }
+
+    & .surface {
+      border-radius: 0;
+      box-shadow: none;
+    }
+    & .surface:has(.workspace, .timeline-editor) {
+      margin-top: var(--titlebar);
+    }
+
+    & .workspace {
+      flex-direction: column;
+    }
+    & .workspace > [role="separator"] {
+      display: none;
+    }
+    & .workspace > .chat {
+      flex: 1;
+      width: 100% !important;
+      min-width: 0;
+      max-width: none;
+      min-height: 0;
+      padding-bottom: calc(10px + var(--safe-bottom));
+      --chat-inset: 10px;
+    }
+    /* Keep the hidden pane at its size. The player can't measure itself
+       without one, and the transcript would lose its place. */
+    & .workspace {
+      position: relative;
+    }
+    & .workspace.chat-only > .preview,
+    & .workspace:not(.chat-only) > .chat {
+      display: flex;
+      position: absolute;
+      inset: 50px 0 0;
+      visibility: hidden;
+    }
+    & .workspace > .preview {
+      padding-inline: 10px;
+      padding-bottom: calc(10px + var(--safe-bottom));
+    }
+    & .workspace > :is(.chat, .preview) {
+      border-radius: 0;
+      box-shadow: none;
+    }
+    & .workspace > :is(.chat, .preview)::after {
+      display: none;
+    }
+    & .message-list {
+      padding-inline: 8px;
+    }
+    & .messages {
+      padding-top: 40px;
+    }
+
+    & .pane-tabs {
+      display: flex;
+      flex: none;
+      gap: 3px;
+      margin: 2px 10px 8px;
+      padding: 3px;
+      border-radius: 12px;
+      background: var(--token);
+    }
+    & .pane-tabs button {
+      position: relative;
+      flex: 1;
+      justify-content: center;
+      height: 36px;
+      color: var(--muted);
+    }
+    & .pane-tabs [aria-selected="true"] {
+      background: light-dark(white, #ffffff24);
+      color: var(--ink);
+      box-shadow: 0 1px 3px #0002;
+    }
+    & .pane-tabs i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: light-dark(#007aff, #419cff);
+    }
+
+    & .guide {
+      grid-template: 27dvh minmax(0, 1fr) / minmax(0, 1fr);
+      padding: 0;
+    }
+    & .guide-scene {
+      border-radius: 0;
+    }
+    & .guide-bar {
+      margin: 0;
+      padding: 6px;
+    }
+    & .guide-content {
+      padding: 4px 22px calc(28px + var(--safe-bottom));
+    }
+    & .guide h1 {
+      font-size: 32px;
+    }
+
+    & .task-page:not(:has(.guide)) {
+      padding-top: var(--titlebar);
+    }
+    & .task-page:has(.timeline-editor) {
+      padding: 0 0 var(--safe-bottom);
+    }
+    & .timeline-heading span,
+    & .timeline-heading h2 {
+      display: none;
+    }
+    & .timeline-heading {
+      justify-content: flex-end;
+      padding: 0 4px;
+    }
+    /* The monitor, the selected clip and the tracks stack up. */
+    & .timeline-editor {
+      grid-template-rows: minmax(0, 1fr) 4px min(320px, 42dvh) !important;
+    }
+    & .timeline-work {
+      grid-template: 27dvh minmax(0, 1fr) / minmax(0, 1fr) !important;
+      gap: 4px;
+    }
+    & .timeline-work > [role="separator"],
+    & .timeline-foot {
+      display: none;
+    }
+    & :is(.monitor, .inspector, .timeline-panel) {
+      border-radius: 0;
+      box-shadow: none;
+    }
+    & .timeline-editor button {
+      min-height: 36px;
+    }
+    & .timeline-tools {
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    & .transport {
+      margin: 0;
+    }
+    & .track-scroll {
+      touch-action: pan-x pan-y;
+    }
+
+    /* Fingers need more room than a pointer. */
+    & :is(.cut-tools, .review-actions, .feedback-actions, .receipt) button {
+      min-height: 36px;
+    }
+    & .scrub {
+      height: 40px;
+    }
+    & .scrub:before,
+    & .scrub span {
+      inset-block: 16px;
+    }
+    & .scrub [data-edge] {
+      width: 28px;
+    }
+    & .choices .thumb {
+      flex: none;
+    }
+    & .library,
+    & .style-browser {
+      padding-top: calc(var(--titlebar) + 14px);
+    }
+    & .page-results {
+      padding-bottom: calc(40px + var(--safe-bottom));
+    }
+    & .library-heading {
+      flex-wrap: wrap;
+    }
+    & .library-heading h1 {
+      flex: 1 0 100%;
+    }
+    /* Three separate pickers don't fit. Use the single one from the chat. */
+    & .homebox .agent-trigger {
+      display: none;
+    }
+    & .homebox .agent-summary {
+      display: flex;
+      max-width: 100%;
+      gap: 4px;
+      padding-inline: 4px;
+    }
+    & .homebox .agent-summary > :first-child {
+      flex: none;
+    }
+    & .homebox .summary-effort {
+      display: none;
+    }
+    & .homebox .bins {
+      grid-template: auto auto / minmax(0, 1fr);
+      height: auto;
+      align-content: start;
+    }
+    & .folders {
+      grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+    }
+    & .item :is(.archive-action, .more) {
+      width: 38px;
+      height: 38px;
+    }
+    & .surface > .remove-confirmation[role="alert"] {
+      flex-wrap: wrap;
+      padding-bottom: calc(15px + var(--safe-bottom));
+    }
+    & .remove-confirmation div {
+      flex-basis: 100%;
+    }
+    & .remove-confirmation strong {
+      white-space: normal;
+    }
+  }
+}
