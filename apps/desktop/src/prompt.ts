@@ -21,7 +21,8 @@ const scopeHints = {
   project: "Edit unarchived videos and use shared project media.",
   thread: "Share this conversation as context only.",
 }
-export type LocalFolder = { name: string; folder: string }
+// The browser's picker can also grant a file that is already on the computer.
+export type LocalFolder = { name: string; folder: string; mime?: string }
 export type LocalInput = File | LocalFolder
 
 export function localAsset(input: LocalInput, reference: boolean): Asset {
@@ -31,7 +32,7 @@ export function localAsset(input: LocalInput, reference: boolean): Asset {
     note: "",
     name: input.name,
     ...("folder" in input
-      ? { folder: input.folder, mime: "inode/directory" }
+      ? { folder: input.folder, mime: input.mime ?? "inode/directory" }
       : { file: input, mime: input.type || "application/octet-stream" }),
   }
 }

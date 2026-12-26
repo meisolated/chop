@@ -3,6 +3,10 @@
 export const platform = window.chop?.platform ?? "darwin"
 export const mac = platform === "darwin"
 const windows = platform === "win32"
+// The same workspace in a browser, with the files on another computer.
+export const web = !!window.chop?.web
+// A browser can't open chop:// addresses. Its server has a path for them.
+export const mediaRoot = web ? "/m/" : "chop://"
 
 export const trash = windows ? "Recycle Bin" : "Trash"
 export const fileManager = mac ? "Finder" : windows ? "File Explorer" : "Files"
@@ -10,7 +14,9 @@ export const fileManager = mac ? "Finder" : windows ? "File Explorer" : "Files"
 export const device = mac ? "Mac" : windows ? "PC" : "computer"
 
 // The modifier that means "command": ⌘ on a Mac, Ctrl elsewhere.
+// A browser can be on either.
 export function primary(e: { metaKey: boolean; ctrlKey: boolean }) {
+  if (web) return e.metaKey || e.ctrlKey
   return mac ? e.metaKey : e.ctrlKey
 }
 

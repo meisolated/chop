@@ -11,7 +11,7 @@ import {
 import { useEffect, useEffectEvent, useState, type KeyboardEvent } from "react"
 import { Icon } from "../Icon"
 import { chord } from "../keybindings"
-import { fileManager, keyLabel } from "../platform"
+import { fileManager, keyLabel, web } from "../platform"
 import { Agents } from "./Agents"
 import { Section, Select, Switch, Value } from "./controls"
 import { send, type Preferences } from "./preferences"
@@ -44,23 +44,26 @@ function General({ state }: { state: Preferences }) {
           <option value="light">Light</option>
         </Select>
       </Section>
-      <Section
-        title="Privacy"
-        footer={
-          <p>
-            Send only success or failure to Chop after each export. No files,
-            prompts, names or device IDs are included.
-          </p>
-        }
-      >
-        <div className="line">
-          <Switch
-            label="Share anonymous export counts"
-            checked={state.shareExports}
-            onChange={(on) => send("shareExports", on ? "yes" : "no")}
-          />
-        </div>
-      </Section>
+      {/* The web server never sends these counts. */}
+      {!web && (
+        <Section
+          title="Privacy"
+          footer={
+            <p>
+              Send only success or failure to Chop after each export. No files,
+              prompts, names or device IDs are included.
+            </p>
+          }
+        >
+          <div className="line">
+            <Switch
+              label="Share anonymous export counts"
+              checked={state.shareExports}
+              onChange={(on) => send("shareExports", on ? "yes" : "no")}
+            />
+          </div>
+        </Section>
+      )}
       <Section
         title="About"
         footer={<p>Chop is licensed under the GNU AGPL v3.0.</p>}

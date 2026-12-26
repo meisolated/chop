@@ -1,4 +1,5 @@
 import { get, set } from "idb-keyval"
+import { mediaRoot } from "./platform"
 import {
   samples,
   type Style,
@@ -158,6 +159,10 @@ declare global {
   interface Window {
     chop: {
       platform: string
+      web?: {
+        // Another page changed the library, or this one slept through events.
+        onChange(callback: () => void): () => void
+      }
       restart(): void
       glass?(
         rect: {
@@ -331,8 +336,8 @@ export function allMessages(v: Video) {
 export function hydrate(v: Video) {
   for (const m of allMessages(v))
     for (const a of m.assets) {
-      if (a.media) a.src = "chop://" + v.id + "/assets/" + a.media
-      else if (a.linked) a.src = "chop://" + v.id + "/linked/" + a.id
+      if (a.media) a.src = mediaRoot + v.id + "/assets/" + a.media
+      else if (a.linked) a.src = mediaRoot + v.id + "/linked/" + a.id
     }
   return v
 }
@@ -347,7 +352,9 @@ function serialize(m: Message, files: Record<string, File | string>) {
       }
       // A draft can be reassigned before the first send. Identify its original
       // library pool by stable key so the saved edit receives its own copy.
-      const origin = a.src?.match(/^chop:\/\/pool\/([a-f0-9]{64})\//)?.[1]
+      const origin = a.src?.match(
+        /^(?:chop:\/\/|\/m\/)pool\/([a-f0-9]{64})\//
+      )?.[1]
       delete a.src
       if (origin) return { ...a, poolKey: origin }
       return a

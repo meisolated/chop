@@ -1,4 +1,4 @@
-import { keyLabel, letterCode, mac, primary } from "./platform"
+import { keyLabel, letterCode, mac, mediaRoot, primary } from "./platform"
 import { actionFor, useBindings } from "./keybindings"
 import {
   useEffect,
@@ -998,7 +998,7 @@ export function TimelineEditor({
                             muted
                             preload="metadata"
                             src={
-                              "chop://" +
+                              mediaRoot +
                               video.id +
                               "/assets/" +
                               c.media +
@@ -1009,7 +1009,7 @@ export function TimelineEditor({
                         )}
                       {c.media && c.kind === "image" && (
                         <img
-                          src={"chop://" + video.id + "/assets/" + c.media}
+                          src={mediaRoot + video.id + "/assets/" + c.media}
                           alt=""
                         />
                       )}

@@ -1,4 +1,4 @@
-import { device } from "./platform"
+import { device, mediaRoot } from "./platform"
 import { SearchField } from "./SearchField"
 import { useEffect, useMemo, useState } from "react"
 import { useAction } from "convex/react"
@@ -287,7 +287,7 @@ export function Publish({
                     <img
                       loading="lazy"
                       alt=""
-                      src={"chop://styles/" + style.id + "/" + media}
+                      src={mediaRoot + "styles/" + style.id + "/" + media}
                     />
                     {invalid && <span>Unavailable</span>}
                     {index >= 0 && <span>{index ? index + 1 : "Cover"}</span>}

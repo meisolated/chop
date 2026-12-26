@@ -1,4 +1,12 @@
-import { fileManager, keyLabel, mac, letterCode, primary } from "./platform"
+import {
+  fileManager,
+  keyLabel,
+  mac,
+  mediaRoot,
+  letterCode,
+  primary,
+  web,
+} from "./platform"
 import { actionFor, useBindings } from "./keybindings"
 import {
   useLayoutEffect,
@@ -161,6 +169,8 @@ export function Review({
   const [look, setLook] = useState<Record<string, string>>({})
   const manage = useContext(ManageStyles)
   const ready = useRef(false)
+  // Over a network a cut takes a moment to load. Keep a press until then.
+  const pressed = useRef(false)
   const [loaded, setLoaded] = useState<string>()
   // A quick undo can revisit this revision before the intervening iframe
   // loads. Its replacement must report ready before we request layer bounds.
@@ -168,6 +178,7 @@ export function Review({
   const stopAt = useRef(Infinity)
   useLayoutEffect(() => {
     ready.current = false
+    pressed.current = false
     stopAt.current = Infinity
     keyAnchor.current = null
     anchor.current = 0
@@ -308,6 +319,10 @@ export function Review({
     )
   }
   function toggle() {
+    if (!ready.current) {
+      pressed.current = !pressed.current
+      return
+    }
     if (closeEditor || playing || !hasRange) return send("toggle")
     stopAt.current = end
     send("replay", {
@@ -390,6 +405,10 @@ export function Review({
         at.current = Math.min(duration, at.current)
         show(at.current)
         send("seek", { time: at.current })
+      }
+      if (type === "ready" && pressed.current) {
+        pressed.current = false
+        togglePlayback()
       }
       if (type === "time" && Number.isFinite(time)) {
         if (!ready.current) return
@@ -591,7 +610,8 @@ export function Review({
         sandbox="allow-scripts allow-same-origin"
         className="composition"
         key={revision}
-        src={"chop://" + id + "/player.html"}
+        allow="autoplay; fullscreen"
+        src={mediaRoot + id + "/player.html"}
       />
     </div>
   )
@@ -1049,7 +1069,7 @@ export function Review({
               Play file
             </button>
             <button onClick={() => window.chop.lastExport(id, "reveal")}>
-              Show in {fileManager}
+              {web ? "Download" : "Show in " + fileManager}
             </button>
           </div>
         )}

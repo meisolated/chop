@@ -1,4 +1,4 @@
-import { trash as bin } from "./platform"
+import { mediaRoot, trash as bin } from "./platform"
 import { styleTitle, styleHandle } from "../style-name.mjs"
 import { StyleHeader } from "./StyleHeader"
 import { WorkspacePage } from "./WorkspacePage"
@@ -595,7 +595,7 @@ function StyleEditor({
   const withSource = (a: Asset) =>
     a.src || !a.media || !selected.id
       ? a
-      : { ...a, src: "chop://styles/" + selected.id + "/" + a.media }
+      : { ...a, src: mediaRoot + "styles/" + selected.id + "/" + a.media }
   function addFiles(files: LocalInput[]) {
     const next = files.map((input) => localAsset(input, true))
     setUploads((old) => [...old, ...next])
