@@ -119,8 +119,8 @@ async function referenceFrame(dir, root, media, source, second) {
 
 // The cut is HTML, so use the same sandboxed player and local-only media
 // protocol as Review. Never seek the user's player or activate a real window.
-async function captureCut(record, second, revision) {
-  if (!process.versions.electron || !record) return
+let capture = async (record, second, revision) => {
+  if (!process.versions.electron) return
   const cut = await inspectComposition(record)
   if (!cut || (revision && cut.revision !== revision)) return
   const { BrowserWindow } = require("electron")
@@ -167,6 +167,13 @@ async function captureCut(record, second, revision) {
     if (!frame.isDestroyed()) frame.destroy()
   }
 }
+// Without Electron the web server draws the frame another way.
+function setCapture(next) {
+  capture = next
+}
+async function captureCut(record, ...rest) {
+  if (record) return capture(record, ...rest)
+}
 async function cutFrame(dir, record, second) {
   const image = await captureCut(record, second)
   if (image) return still(dir, image.toJPEG(85), "Cut frame.jpg")
@@ -178,5 +185,6 @@ module.exports = {
   referenceFrame,
   cutFrame,
   captureCut,
+  setCapture,
   localFile,
 }

@@ -1,5 +1,5 @@
 const { app, protocol, ipcMain, net, dialog, shell } = require("electron")
-const { mediaType, streamMedia } = require("./media.cjs")
+const { mediaType, playMedia } = require("./media.cjs")
 const { randomUUID, randomBytes, subtle } = require("node:crypto")
 const fs = require("node:fs/promises")
 const { join, dirname, basename } = require("node:path")
@@ -632,7 +632,8 @@ function register(testing, shareExports) {
       ).filePaths
     return Promise.all(
       paths.map(async (path) => {
-        if (!(await fs.lstat(path)).isDirectory()) throw Error("Missing folder")
+        const info = await fs.lstat(path)
+        if (!info.isDirectory() && !info.isFile()) throw Error("Missing folder")
         if (!bookmarks.has(path)) {
           const key = await (folderKey ??= loadFolderKey())
           const iv = randomBytes(12)
@@ -662,8 +663,8 @@ function register(testing, shareExports) {
           grant.subarray(12)
         )
         const result = Buffer.from(data).toString()
-        if (!(await fs.lstat(result)).isDirectory())
-          throw Error("Missing folder")
+        const info = await fs.lstat(result)
+        if (!info.isDirectory() && !info.isFile()) throw Error("Missing folder")
         source.path = result
       }
     }
@@ -778,7 +779,7 @@ function register(testing, shareExports) {
     ) {
       const path = join(library.root, "Downloads", pathname.slice(1))
       if ((await fs.lstat(path).catch(() => null))?.isFile())
-        return streamMedia(path, request).catch(
+        return playMedia(path, request).catch(
           () => new Response(null, { status: 404 })
         )
       return new Response(null, { status: 404 })
@@ -802,7 +803,7 @@ function register(testing, shareExports) {
         media
       )
       if ((await fs.realpath(path).catch(() => null)) !== path) return missing()
-      if (mediaType(path)) return streamMedia(path, request).catch(missing)
+      if (mediaType(path)) return playMedia(path, request).catch(missing)
       if (/\.(png|jpg|jpeg|webp|gif|avif)$/i.test(media))
         return net.fetch(pathToFileURL(path).href)
       return missing()
@@ -816,7 +817,7 @@ function register(testing, shareExports) {
         (await fs.lstat(file).catch(() => null))?.isFile()
       ) {
         if (mediaType(file))
-          return streamMedia(file, request).catch(
+          return playMedia(file, request).catch(
             () => new Response(null, { status: 404 })
           )
         if (/\.(png|jpg|jpeg|gif|webp|avif)$/i.test(file))
@@ -851,7 +852,7 @@ function register(testing, shareExports) {
     try {
       if ((await fs.realpath(path)) !== join(await fs.realpath(base), name))
         throw Error("Invalid path")
-      if (mediaType(path)) return await streamMedia(path, request)
+      if (mediaType(path)) return await playMedia(path, request)
       const result = await net.fetch(pathToFileURL(path).href, {
         headers: request.headers,
       })

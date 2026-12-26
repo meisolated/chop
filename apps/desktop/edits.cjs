@@ -79,8 +79,11 @@ function render(record, destination, notify, key) {
       record.dir,
       "--output",
       tmp,
-      "--workers",
-      "1",
+      // The web server turns this on for a computer that can encode on its GPU,
+      // which leaves the processor free to draw frames in parallel.
+      ...(process.env.CHOP_EXPORT_GPU
+        ? ["--gpu", "--workers", "3"]
+        : ["--workers", "1"]),
       "--quality",
       "standard",
     ],

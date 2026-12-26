@@ -78,4 +78,16 @@ async function streamMedia(path, request) {
           })
   return new Response(body, { headers, status: range ? 206 : 200 })
 }
-module.exports = { mediaType, streamMedia }
+// The web server plays a light copy of heavy footage.
+let preview = (path) => ({ path })
+function setPreview(next) {
+  preview = next
+}
+async function playMedia(path, request) {
+  const { path: file, temporary } = await preview(path)
+  const response = await streamMedia(file, request)
+  // The copy is still on its way, so a browser shouldn't keep this one.
+  if (temporary) response.headers.set("X-Chop-Temporary", "1")
+  return response
+}
+module.exports = { mediaType, streamMedia, playMedia, setPreview }
