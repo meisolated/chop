@@ -488,6 +488,7 @@ function register(testing, shareExports) {
       Whisper: has("whisper-cli"),
       FFmpeg: has("ffmpeg"),
       FFprobe: has("ffprobe"),
+      Blender: has("blender"),
 
       "yt-dlp":
         exists(require("./media-tools.cjs").python) ||
