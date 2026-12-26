@@ -59,6 +59,7 @@ try {
   await fixture({
     Codex: false,
     "Claude Code": false,
+    Antigravity: false,
     FFmpeg: false,
     FFprobe: false,
     Chrome: false,
@@ -103,21 +104,32 @@ try {
   await button("Check again").click()
   await expect(button("Copy codex login")).toBeVisible()
   await shot("guide-sign-in")
-  await button("Terminal").press("Enter")
+  await button(process.platform === "win32" ? "PowerShell" : "Terminal").press(
+    "Enter"
+  )
   await button("Copy codex login").press("Enter")
   await expect(p.getByText("Copied")).toBeVisible()
   expect(await p.evaluate(() => globalThis.copiedCommand)).toBe("codex login")
-  await key("Meta+[")
+  await key("ControlOrMeta+[")
   await expect(welcome).toBeFocused()
   await key("Enter")
   await button("Claude Code").click()
   await expect(p.getByText(/claude.ai\/install/)).toBeVisible()
+  await button("Antigravity").click()
+  await expect(p.getByText(/antigravity.google\/cli\/install\.sh/)).toBeVisible()
+  await shot("guide-agy-missing-dark")
+  await setTheme(app, p, "light")
+  await shot("guide-agy-missing-light")
+  await setTheme(app, p, "dark")
   await p.reload()
   await expect(scene).toBeEmpty()
+  await expect(button("Antigravity")).toHaveAttribute("aria-pressed", "true")
+  await button("Claude Code").click()
   await expect(button("Claude Code")).toHaveAttribute("aria-pressed", "true")
   const tools = {
     Codex: true,
     "Claude Code": true,
+    Antigravity: true,
     FFmpeg: true,
     FFprobe: true,
     Chrome: true,
@@ -127,6 +139,9 @@ try {
   await button("Check again").click()
   await expect(p.getByText("Sign in", { exact: true })).toBeVisible()
   await expect(p.getByText("claude auth login")).toBeVisible()
+  await button("Antigravity").click()
+  await expect(p.getByText("agy login")).toBeVisible()
+  await button("Claude Code").click()
   await fixture(tools)
   await p.evaluate(() => window.dispatchEvent(new Event("focus")))
   await expect(p.getByText("Signed in")).toBeVisible()
@@ -157,21 +172,24 @@ try {
   await expect(button("Edit timeline")).toBeVisible()
   const film = p.frameLocator(".composition").frameLocator("iframe")
   await expect(film.locator("#title")).toHaveText("Orbit")
-  await key("Meta+k")
+  await key("ControlOrMeta+k")
   await p.keyboard.type("Set up Chop")
   await key("Enter")
   await expect(button("Back to video")).toBeInViewport()
   await key("Escape")
   await expect(button("Edit timeline")).toBeVisible()
-  await key("Meta+[")
+  await key("ControlOrMeta+[")
   await expect(entry).toHaveText("My unsent idea")
   await p.reload()
   await expect(entry).toHaveText("My unsent idea")
-  expect(
-    await app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows().every((w) => !w.isVisible())
-    )
-  ).toBe(true)
+  if (!process.env.CHOP_TEST_DISPLAY)
+    expect(
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().every(
+          (w) => !w.isVisible() || !w.getOpacity()
+        )
+      )
+    ).toBe(true)
   console.log(
     "Passed onboarding, tool checks, empty editor, optional sample and draft recovery"
   )

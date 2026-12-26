@@ -1,3 +1,4 @@
+import { trash } from "./platform"
 import {
   useContext,
   useEffect,
@@ -13,7 +14,13 @@ import {
   Cancel01Icon,
   PaintbrushIcon,
 } from "@hugeicons/core-free-icons"
-import type { PreviewAgent, Provider, StyleSuggestion } from "./library"
+import {
+  isProvider,
+  providers,
+  type PreviewAgent,
+  type Provider,
+  type StyleSuggestion,
+} from "./library"
 import { names } from "./Agent"
 import { samples } from "./prompt"
 import { ManageStyles } from "./Styles"
@@ -223,7 +230,8 @@ export function StyleIdeas({
             }}
           >
             <span>
-              Move <b>{title}</b> to Trash? Saved edits will keep their copies.
+              Move <b>{title}</b> to {trash}? Saved edits will keep their
+              copies.
             </span>
             <div className="row">
               <button
@@ -238,7 +246,7 @@ export function StyleIdeas({
                 disabled={removing}
                 onClick={() => remove(s)}
               >
-                Move to Trash
+                Move to {trash}
               </button>
             </div>
           </div>
@@ -387,15 +395,14 @@ export function StyleIdeas({
                       title="Choose which agent reviews"
                       onClick={async () => {
                         const choice = await window.chop.menu(
-                          (["codex", "claude"] as const).map((p) => ({
+                          providers.map((p) => ({
                             id: p,
                             label: names[p],
                             checked: p === reviewer,
                             enabled: tools[names[p]] !== false,
                           }))
                         )
-                        if (choice === "codex" || choice === "claude")
-                          pick(choice)
+                        if (isProvider(choice)) pick(choice)
                       }}
                     >
                       with {names[reviewer]}

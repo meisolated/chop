@@ -4,10 +4,17 @@ const test = require("node:test")
 const assert = require("node:assert/strict")
 const fs = require("node:fs/promises")
 const { tmpdir } = require("node:os")
-const { join } = require("node:path")
+const { delimiter, dirname, join } = require("node:path")
 const { randomUUID } = require("node:crypto")
 const { Projects, atomic, conversationPath } = require("./projects.cjs")
 const { hash } = require("./history.cjs")
+
+// Windows only lets administrators link a file. A junction needs no rights and
+// is just as unsafe to follow.
+const link = (target, path) =>
+  process.platform === "win32"
+    ? fs.symlink(dirname(target), path, "junction")
+    : fs.symlink(target, path)
 
 test("reopening a restored assembly uses its timing and keeps it generated", async (t) => {
   const root = await fs.mkdtemp(join(tmpdir(), "chop-restore-"))
@@ -440,9 +447,15 @@ test("model labels use profile, cache and Claude preferences without exposing ot
       ],
     })
   )
+  await fs.mkdir(join(root, ".gemini", "antigravity-cli"), { recursive: true })
+  await fs.writeFile(
+    join(root, ".gemini", "antigravity-cli", "settings.json"),
+    JSON.stringify({ model: "Gemini Neon (Extra)", apiKey: "private" })
+  )
   assert.deepEqual(await modelSettings(root, env), {
     codex: { model: "cut", effort: "high" },
     claude: { model: "sonnet", effort: "low" },
+    agy: { model: "Gemini Neon", effort: "xhigh" },
     models: [{ slug: "cut", levels: ["high"], defaultEffort: "medium" }],
   })
   await fs.writeFile(join(root, "config.toml"), "invalid")
@@ -472,12 +485,24 @@ test("Claude aliases resolve to the versions the CLI reports", async (t) => {
       },
     },
   })
-  await fs.writeFile(
-    join(root, "claude"),
-    "#!/bin/sh\nread request\necho '" + reply + "'\n",
-    { mode: 0o755 }
-  )
-  assert.deepEqual(await claudeModels(root, { PATH: root + ":/bin" }), [
+  if (process.platform === "win32") {
+    // npm installs a batch file that starts the real script.
+    await fs.writeFile(
+      join(root, "claude.js"),
+      "process.stdin.once('data', () => console.log('" + reply + "'))"
+    )
+    await fs.writeFile(
+      join(root, "claude.cmd"),
+      '@ECHO off\r\n"%_prog%"  "%dp0%\\claude.js" %*\r\n'
+    )
+  } else
+    await fs.writeFile(
+      join(root, "claude"),
+      "#!/bin/sh\nread request\necho '" + reply + "'\n",
+      { mode: 0o755 }
+    )
+  const PATH = [root, "/bin"].join(delimiter)
+  assert.deepEqual(await claudeModels(root, { PATH }), [
     { slug: "opus", resolved: "claude-opus-5-6", older: false, levels: [] },
     {
       slug: "claude-opus-4-6",
@@ -510,8 +535,53 @@ test("Claude aliases resolve to the versions the CLI reports", async (t) => {
   )
 })
 
+test("Antigravity models group reasoning levels and preserve fixed-effort models", async (t) => {
+  const { agyModels } = require("./model-settings.cjs")
+  const { defaultEffortFor } = await import("./src/modelChoices.ts")
+  const root = await fs.mkdtemp(join(tmpdir(), "chop-agy-"))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  const output = [
+    "Fetching available models...",
+    "MODEL                         NAME",
+    "Error:                        ignored",
+    "gemini-4-neon-xhigh           Gemini Neon (XHigh) (current)",
+    "gemini-4-neon-high            Gemini Neon (High)",
+    "gemini-4-neon-low             Gemini Neon (Low)",
+    "gemini-pro-orchestrator-neon  Orchestrator (Neon) (default)",
+    "gemini-3.8-flash-high         Gemini 3.8 Flash (High)",
+    "gemini-3.8-flash-medium       Gemini 3.8 Flash (Medium)",
+  ].join("\n")
+  await fs.writeFile(
+    join(root, "agy"),
+    "#!/bin/sh\ncat <<'EOF'\n" + output + "\nEOF\n",
+    { mode: 0o755 }
+  )
+  assert.deepEqual(await agyModels(root, { PATH: root + ":/bin" }), [
+    {
+      slug: "gemini-4-neon",
+      label: "Gemini Neon",
+      levels: ["low", "high", "xhigh"],
+    },
+    {
+      slug: "gemini-pro-orchestrator-neon",
+      label: "Orchestrator (Neon)",
+      levels: [],
+    },
+    {
+      slug: "gemini-3.8-flash",
+      label: "Gemini 3.8 Flash",
+      levels: ["medium", "high"],
+    },
+  ])
+  assert.equal(defaultEffortFor("agy", "", "low", ""), "low")
+  assert.equal(defaultEffortFor("agy", "gemini-4-hydrogen", "low", ""), "")
+  assert.equal(defaultEffortFor("agy", "gemini-4-neon", "low", ""), "")
+  assert.equal(defaultEffortFor("claude", "sonnet", "low", ""), "low")
+  assert.equal(defaultEffortFor("codex", "gpt-6", "", "medium"), "medium")
+})
+
 test("generated titles keep the folder and never replace a chosen name", async (t) => {
-  const { titleFrom, fastModel } = require("./titles.cjs")
+  const { titleFrom, fastModel, titleOptions } = require("./titles.cjs")
   const root = await fs.mkdtemp(join(tmpdir(), "chop-titles-"))
   t.after(() => fs.rm(root, { recursive: true, force: true }))
   const library = await new Projects(root).open()
@@ -570,10 +640,63 @@ test("generated titles keep the folder and never replace a chosen name", async (
   assert.equal(fastModel("claude", []), "haiku")
   assert.equal(
     fastModel(
+      "agy",
+      [],
+      ["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash"].map(
+        (slug) => ({ slug })
+      )
+    ),
+    "gemini-3.8-flash"
+  )
+  assert.equal(
+    fastModel(
+      "agy",
+      [],
+      ["gemini-4-neon", "gemini-4-hydrogen"].map((slug) => ({ slug }))
+    ),
+    "gemini-4-hydrogen"
+  )
+  assert.equal(
+    fastModel(
       "codex",
       ["gpt-5.6-luna", "gpt-6-luna", "gpt-6"].map((slug) => ({ slug }))
     ),
     "gpt-6-luna"
+  )
+  assert.deepEqual(
+    titleOptions("agy", {
+      models: [],
+      agyModels: [
+        { slug: "gemini-3.8-flash", levels: ["medium", "high"] },
+        { slug: "gemini-4-neon", levels: ["low", "high"] },
+      ],
+    }),
+    { model: "gemini-3.8-flash", effort: "" }
+  )
+  assert.deepEqual(
+    titleOptions("agy", {
+      models: [],
+      agyModels: [
+        { slug: "gemini-4-hydrogen", levels: ["low", "medium", "high"] },
+      ],
+    }),
+    { model: "gemini-4-hydrogen", effort: "low" }
+  )
+  assert.deepEqual(
+    titleOptions("agy", {
+      models: [],
+      agyModels: [{ slug: "gemini-pro-orchestrator-neon", levels: [] }],
+    }),
+    { model: "", effort: "" }
+  )
+  assert.deepEqual(titleOptions("agy", undefined), { model: "", effort: "" })
+  assert.deepEqual(titleOptions("claude", { models: [] }), {
+    model: "haiku",
+    effort: "low",
+  })
+  assert.deepEqual(
+    titleOptions("codex", { models: [{ slug: "gpt-6-luna" }] }),
+    { model: "gpt-6-luna", effort: "low" }
   )
 })
 
@@ -625,7 +748,7 @@ test("derived footage survives replacement, variation, and reopening", async (t)
   assert.equal(reopened.records.get(copy.id).video.duration, 3)
   await fs.unlink(file)
   await assert.rejects(freeze(dir, html), /Missing media/)
-  await fs.symlink(join(dir, target), file)
+  await link(join(dir, target), file)
   await assert.rejects(freeze(dir, html), /Missing media/)
   await assert.rejects(readVersion(dir, "../index.html"), /Unknown version/)
 })
@@ -1074,7 +1197,7 @@ test("thread suggestions retain linked references and stills, and update only on
     join(root, "Styles", manual.id, "Assets", manual.cover),
     join(edit, "contact-sheet.jpg")
   )
-  await fs.symlink(original, join(edit, "unsafe.jpg"))
+  await link(original, join(edit, "unsafe.jpg"))
   const [visual, other] = await ask([
     {
       name: "  Marker captions  +   word-by-word titles ",
@@ -1436,7 +1559,7 @@ test("folder imports preserve nested inputs across pools and videos without foll
   await fs.mkdir(join(path, "Logos"), { recursive: true })
   await fs.writeFile(join(path, "Logos", "mark.svg"), "<svg/>")
   await fs.writeFile(join(path, "empty"), "")
-  await fs.symlink(root, join(path, "Outside"))
+  await fs.symlink(root, join(path, "Outside"), "junction")
   const id = randomUUID()
   const app = await new Projects(root).open()
   await app.addMedia("", [{ id, name: "Kit", mime: "" }], { [id]: { path } })
@@ -1667,7 +1790,7 @@ test("download cleanup ignores symlinks and refuses a substituted downloads fold
   const id = "a".repeat(64) + ".mov"
   const original = join(root, "original.mov")
   await fs.writeFile(original, "protected")
-  await fs.symlink(original, join(cache.folder, id))
+  await link(original, join(cache.folder, id))
   await cache.remember({
     name: "Reference",
     url: "https://example.com/demo",
@@ -1683,7 +1806,7 @@ test("download cleanup ignores symlinks and refuses a substituted downloads fold
     )
   assert.equal((await clear())[0].present, false)
   await fs.rename(cache.folder, join(root, "saved"))
-  await fs.symlink(join(root, "saved"), cache.folder)
+  await fs.symlink(join(root, "saved"), cache.folder, "junction")
   await assert.rejects(clear, /Invalid downloads folder/)
   assert.equal(await fs.readFile(original, "utf8"), "protected")
 })

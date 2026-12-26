@@ -1,10 +1,20 @@
 const { app, protocol, ipcMain, net, dialog, shell } = require("electron")
-const { mediaType, streamMedia } = require("./media.cjs")
+const { mediaType, playMedia } = require("./media.cjs")
 const { randomUUID, randomBytes, subtle } = require("node:crypto")
 const fs = require("node:fs/promises")
 const { join, dirname, basename } = require("node:path")
 const { pathToFileURL } = require("node:url")
 const { Projects, atomic, mediaName, videoAssets } = require("./projects.cjs")
+const {
+  mac,
+  command,
+  findTool,
+  openTerminal,
+  rename,
+  toolEnv,
+  toolPath,
+  windows,
+} = require("./platform.cjs")
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -133,6 +143,8 @@ function register(testing, shareExports) {
             header,
           }) => {
             if (label === "-") return { type: "separator" }
+            // Elsewhere “&” marks the letter that picks an item.
+            if (!mac) label = label.replaceAll("&", "&&")
             if (header) return { type: "header", label, enabled: false }
             return {
               label,
@@ -201,7 +213,9 @@ function register(testing, shareExports) {
     "openTerminal",
     async () =>
       testing ||
-      !(await shell.openPath("/System/Applications/Utilities/Terminal.app"))
+      (mac
+        ? !(await shell.openPath("/System/Applications/Utilities/Terminal.app"))
+        : openTerminal(app.getPath("home")))
   )
   handle("openLink", async (text) => {
     if (typeof text !== "string" || !/^https?:\/\//i.test(text)) return false
@@ -255,8 +269,10 @@ function register(testing, shareExports) {
     app.prependListener("before-quit", confirm)
     app.on("browser-window-created", (_, w) =>
       w.on("close", (event) => {
-        if (!w.isFocusable()) return
-        if (!stopping && jobs.size) {
+        // Settings closes on its own. Work belongs to the workspace.
+        if (!w.isFocusable() || w.getParentWindow()) return
+        // Only the Mac dock can bring back a hidden window.
+        if (mac && !stopping && jobs.size) {
           event.preventDefault()
           w.hide()
           return
@@ -319,16 +335,39 @@ function register(testing, shareExports) {
             defaultEffort: "",
           })),
         ],
+        agyModels: [
+          {
+            slug: "gemini-4-neon",
+            label: "Gemini Neon",
+            levels: ["low", "medium", "high", "xhigh"],
+          },
+          {
+            slug: "gemini-4-hydrogen",
+            label: "Gemini Hydrogen",
+            levels: ["low", "medium", "high", "xhigh"],
+          },
+          {
+            slug: "gemini-pro-orchestrator-neon",
+            label: "Orchestrator (Neon)",
+            levels: [],
+          },
+        ],
         codex: { model: "fixture-model", effort: "high" },
         claude: { model: "", effort: "" },
+        agy: { model: "Gemini Neon", effort: "low" },
       }
-    const { modelSettings, claudeModels } = require("./model-settings.cjs")
+    const {
+      modelSettings,
+      claudeModels,
+      agyModels,
+    } = require("./model-settings.cjs")
     const home = app.getPath("home")
-    const [settings, claude] = await Promise.all([
+    const [settings, claude, agy] = await Promise.all([
       modelSettings(home),
       claudeModels(home),
+      agyModels(home),
     ])
-    return { ...settings, claudeModels: claude }
+    return { ...settings, claudeModels: claude, agyModels: agy }
   }
   // Asking the CLI can take a moment. Don't hold up saves behind it.
   handle("models", models, true)
@@ -413,58 +452,48 @@ function register(testing, shareExports) {
   ipcMain.handle("chop:authStatus", async (event, agent) => {
     if (
       event.senderFrame !== event.sender.mainFrame ||
-      !["Codex", "Claude Code"].includes(agent)
+      !["Codex", "Claude Code", "Antigravity"].includes(agent)
     )
       return "Unavailable"
     if (testing) return "Signed in"
-    const codex = agent === "Codex"
+    const commands = {
+      Codex: ["codex", ["login", "status"]],
+      "Claude Code": ["claude", ["auth", "status", "--json"]],
+      Antigravity: ["agy", ["login", "--status"]],
+    }
+    const tool = command(...commands[agent], toolEnv())
     try {
       const { stdout } = await require("node:util").promisify(
         require("node:child_process").execFile
-      )(
-        codex ? "codex" : "claude",
-        codex ? ["login", "status"] : ["auth", "status", "--json"],
-        {
-          cwd: app.getPath("home"),
-          timeout: 7000,
-          env: {
-            ...process.env,
-            PATH: [
-              process.env.PATH,
-              join(app.getPath("home"), ".local/bin"),
-              join(app.getPath("home"), ".bun/bin"),
-              "/opt/homebrew/bin",
-              "/usr/local/bin",
-            ].join(":"),
-          },
-        }
-      )
-      return codex || JSON.parse(stdout).loggedIn ? "Signed in" : "Sign in"
+      )(tool.file, tool.args, {
+        cwd: app.getPath("home"),
+        timeout: 7000,
+        windowsHide: true,
+        env: tool.env,
+      })
+      if (agent !== "Claude Code") return "Signed in"
+      return JSON.parse(stdout).loggedIn ? "Signed in" : "Sign in"
     } catch (e) {
       return e.code === 1 ? "Sign in" : "Check in Terminal"
     }
   })
   handle("tools", () => {
     const exists = require("node:fs").existsSync
-    const folders = [
-      ...process.env.PATH.split(":"),
-      "/opt/homebrew/bin",
-      "/usr/local/bin",
-      join(app.getPath("home"), ".local/bin"),
-      join(app.getPath("home"), ".bun/bin"),
-    ]
-    const has = (cmd) => folders.some((folder) => exists(join(folder, cmd)))
+    const path = toolPath()
+    const has = (cmd) => !!findTool(cmd, path)
     return {
       Codex: has("codex"),
       "Claude Code": has("claude"),
+      Antigravity: has("agy"),
       Whisper: has("whisper-cli"),
       FFmpeg: has("ffmpeg"),
       FFprobe: has("ffprobe"),
+      Blender: has("blender"),
 
       "yt-dlp":
         exists(require("./media-tools.cjs").python) ||
         has("yt-dlp") ||
-        (has("python3") &&
+        (has(windows ? "python" : "python3") &&
           exists(join(__dirname, "node_modules/chop-downloader/yt_dlp"))),
     }
   })
@@ -544,10 +573,7 @@ function register(testing, shareExports) {
   handle("pools", () => library.mediaList())
   const trash = testing
     ? (file) =>
-        fs.rename(
-          file,
-          join(app.getPath("userData"), "trashed-" + randomUUID())
-        )
+        rename(file, join(app.getPath("userData"), "trashed-" + randomUUID()))
     : (file) => shell.trashItem(file)
   const checkIdle = (id) => {
     if (jobs.has(id) || speech.has(id) || reviews.has(id))
@@ -606,7 +632,8 @@ function register(testing, shareExports) {
       ).filePaths
     return Promise.all(
       paths.map(async (path) => {
-        if (!(await fs.lstat(path)).isDirectory()) throw Error("Missing folder")
+        const info = await fs.lstat(path)
+        if (!info.isDirectory() && !info.isFile()) throw Error("Missing folder")
         if (!bookmarks.has(path)) {
           const key = await (folderKey ??= loadFolderKey())
           const iv = randomBytes(12)
@@ -636,8 +663,8 @@ function register(testing, shareExports) {
           grant.subarray(12)
         )
         const result = Buffer.from(data).toString()
-        if (!(await fs.lstat(result)).isDirectory())
-          throw Error("Missing folder")
+        const info = await fs.lstat(result)
+        if (!info.isDirectory() && !info.isFile()) throw Error("Missing folder")
         source.path = result
       }
     }
@@ -752,7 +779,7 @@ function register(testing, shareExports) {
     ) {
       const path = join(library.root, "Downloads", pathname.slice(1))
       if ((await fs.lstat(path).catch(() => null))?.isFile())
-        return streamMedia(path, request).catch(
+        return playMedia(path, request).catch(
           () => new Response(null, { status: 404 })
         )
       return new Response(null, { status: 404 })
@@ -776,7 +803,7 @@ function register(testing, shareExports) {
         media
       )
       if ((await fs.realpath(path).catch(() => null)) !== path) return missing()
-      if (mediaType(path)) return streamMedia(path, request).catch(missing)
+      if (mediaType(path)) return playMedia(path, request).catch(missing)
       if (/\.(png|jpg|jpeg|webp|gif|avif)$/i.test(media))
         return net.fetch(pathToFileURL(path).href)
       return missing()
@@ -790,7 +817,7 @@ function register(testing, shareExports) {
         (await fs.lstat(file).catch(() => null))?.isFile()
       ) {
         if (mediaType(file))
-          return streamMedia(file, request).catch(
+          return playMedia(file, request).catch(
             () => new Response(null, { status: 404 })
           )
         if (/\.(png|jpg|jpeg|gif|webp|avif)$/i.test(file))
@@ -825,7 +852,7 @@ function register(testing, shareExports) {
     try {
       if ((await fs.realpath(path)) !== join(await fs.realpath(base), name))
         throw Error("Invalid path")
-      if (mediaType(path)) return await streamMedia(path, request)
+      if (mediaType(path)) return await playMedia(path, request)
       const result = await net.fetch(pathToFileURL(path).href, {
         headers: request.headers,
       })

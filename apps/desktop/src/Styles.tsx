@@ -1,3 +1,4 @@
+import { mediaRoot, trash as bin } from "./platform"
 import { styleTitle, styleHandle } from "../style-name.mjs"
 import { StyleHeader } from "./StyleHeader"
 import { WorkspacePage } from "./WorkspacePage"
@@ -34,6 +35,7 @@ import {
   type LocalInput,
 } from "./prompt"
 import { Media } from "./Composer"
+import { names } from "./Agent"
 import { webAddress } from "./links"
 import { type PreviewAgent, type StyleSuggestion } from "./library"
 import { CaptionPreview, illustrate, StylePreview } from "./StylePreview"
@@ -307,7 +309,7 @@ export function StyleBook({
                 { label: "-" },
                 {
                   id: "trash",
-                  label: s.id ? "Move Style to Trash…" : "Remove Style…",
+                  label: s.id ? "Move Style to " + bin + "…" : "Remove Style…",
                 },
               ])
               if (result === "use") insertStyle(s)
@@ -417,7 +419,9 @@ export function StyleBook({
                   </small>
                   {trash === s ? (
                     <>
-                      <span>{s.id ? "Move to Trash?" : "Remove style?"}</span>
+                      <span>
+                        {s.id ? "Move to " + bin + "?" : "Remove style?"}
+                      </span>
                       <button autoFocus onClick={() => confirmTrash(undefined)}>
                         Cancel
                       </button>
@@ -426,7 +430,7 @@ export function StyleBook({
                         className="danger"
                         onClick={() => change(s, null)}
                       >
-                        {s.id ? "Move to Trash" : "Remove"}
+                        {s.id ? "Move to " + bin : "Remove"}
                       </button>
                     </>
                   ) : (
@@ -578,7 +582,7 @@ function StyleEditor({
     visuals.some((a) => a.id === cover)
       ? cover
       : "none"
-  const agentName = agent.provider === "codex" ? "Codex" : "Claude Code"
+  const agentName = names[agent.provider]
   const [choosingPreview, setChoosingPreview] = useState(false)
   const previewChoices = [
     { id: "none", label: "Icon only" },
@@ -591,7 +595,7 @@ function StyleEditor({
   const withSource = (a: Asset) =>
     a.src || !a.media || !selected.id
       ? a
-      : { ...a, src: "chop://styles/" + selected.id + "/" + a.media }
+      : { ...a, src: mediaRoot + "styles/" + selected.id + "/" + a.media }
   function addFiles(files: LocalInput[]) {
     const next = files.map((input) => localAsset(input, true))
     setUploads((old) => [...old, ...next])

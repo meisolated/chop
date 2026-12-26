@@ -1,0 +1,11 @@
+{
+  "name": "Chop",
+  "short_name": "Chop",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1b1b1c",
+  "theme_color": "#1b1b1c",
+  "icons": [
+    { "src": "/icon.png", "sizes": "256x256", "type": "image/png" }
+  ]
+}

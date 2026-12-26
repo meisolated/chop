@@ -1,3 +1,4 @@
+import { mediaRoot } from "./platform"
 import { Icon } from "./Icon"
 import { PaintbrushIcon } from "@hugeicons/core-free-icons"
 import { useState, useSyncExternalStore, type CSSProperties } from "react"
@@ -75,7 +76,7 @@ export function StylePreview({
   const motionSrc =
     movie &&
     (movie.src ||
-      (id && movie.media ? "chop://styles/" + id + "/" + movie.media : ""))
+      (id && movie.media ? mediaRoot + "styles/" + id + "/" + movie.media : ""))
   const media = cover || asset?.media
   if (status && !compact)
     return (
@@ -85,7 +86,9 @@ export function StylePreview({
     )
   const src =
     asset?.src ||
-    (id && media && media !== "none" ? "chop://styles/" + id + "/" + media : "")
+    (id && media && media !== "none"
+      ? mediaRoot + "styles/" + id + "/" + media
+      : "")
   const overlay =
     motionSrc && motionSrc !== failed ? (
       <video
@@ -117,7 +120,7 @@ export function StylePreview({
       style={
         !compact &&
         asset?.mime?.startsWith("image/") &&
-        src.startsWith("chop://")
+        src.startsWith(mediaRoot)
           ? ({ "--still": "url(" + JSON.stringify(src) + ")" } as CSSProperties)
           : undefined
       }

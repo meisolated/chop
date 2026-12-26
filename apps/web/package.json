@@ -1,0 +1,41 @@
+{
+  "name": "chop-web",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "tsc -b && vite build",
+    "lint": "eslint",
+    "format": "prettier --write \"**/*.{ts,tsx,mjs,cjs,css}\"",
+    "typecheck": "tsc -b",
+    "password": "node server/password.mjs",
+    "start": "node server/main.mjs",
+    "test": "node --test test/server.test.mjs test/previews.test.mjs",
+    "test:browser": "vite build && node --test test/browser.test.mjs"
+  },
+  "dependencies": {
+    "@hugeicons/core-free-icons": "^4.5.0",
+    "chop-desktop": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10",
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/vite": "^4",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6",
+    "eslint": "^10",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "^8",
+    "vite": "^8"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}

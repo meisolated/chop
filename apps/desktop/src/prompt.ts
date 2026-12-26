@@ -1,3 +1,4 @@
+import { primary } from "./platform"
 import { Schema, Fragment, type Node } from "prosemirror-model"
 import { EditorState, TextSelection } from "prosemirror-state"
 import { EditorView, Decoration, DecorationSet } from "prosemirror-view"
@@ -6,7 +7,8 @@ import { keymap } from "prosemirror-keymap"
 import { baseKeymap } from "prosemirror-commands"
 import { history, undo, redo, closeHistory } from "prosemirror-history"
 import { ChatIcon, Film01Icon, Folder01Icon } from "@hugeicons/core-free-icons"
-import type { MenuItem, Progress } from "./library"
+import type { MenuItem, Progress, Provider } from "./library"
+import { detailed } from "./menu"
 
 export const scopeIcons = {
   video: Film01Icon,
@@ -19,7 +21,8 @@ const scopeHints = {
   project: "Edit unarchived videos and use shared project media.",
   thread: "Share this conversation as context only.",
 }
-export type LocalFolder = { name: string; folder: string }
+// The browser's picker can also grant a file that is already on the computer.
+export type LocalFolder = { name: string; folder: string; mime?: string }
 export type LocalInput = File | LocalFolder
 
 export function localAsset(input: LocalInput, reference: boolean): Asset {
@@ -29,7 +32,7 @@ export function localAsset(input: LocalInput, reference: boolean): Asset {
     note: "",
     name: input.name,
     ...("folder" in input
-      ? { folder: input.folder, mime: "inode/directory" }
+      ? { folder: input.folder, mime: input.mime ?? "inode/directory" }
       : { file: input, mime: input.type || "application/octet-stream" }),
   }
 }
@@ -73,7 +76,7 @@ export type Message = {
   limits?: string
   resolvedModel?: string
   role?: "assistant" | "user"
-  provider?: "codex" | "claude"
+  provider?: Provider
   text: string
   assets: Asset[]
 }
@@ -495,7 +498,7 @@ export function createPrompt(
     if (e.key === "Enter") {
       if (e.shiftKey)
         view.dispatch(view.state.tr.insertText("\n").scrollIntoView())
-      else submit(e.metaKey)
+      else submit(primary(e))
       return true
     }
     return false
@@ -670,8 +673,10 @@ export function createPrompt(
         .trim()
       return {
         id: "pick:" + i,
-        label: s.displayName || s.name,
-        sublabel: detail.length > 56 ? detail.slice(0, 55) + "…" : detail,
+        ...detailed(
+          s.displayName || s.name,
+          detail.length > 56 ? detail.slice(0, 55) + "…" : detail
+        ),
         toolTip: [detail, s.hint].filter(Boolean).join("\n").slice(0, 512),
       }
     })

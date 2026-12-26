@@ -1,4 +1,14 @@
 import {
+  device,
+  fileManager,
+  keyLabel,
+  mac,
+  mediaRoot,
+  primary,
+  trash,
+  web,
+} from "./platform"
+import {
   actionFor,
   Keybindings,
   loadKeys,
@@ -15,6 +25,7 @@ import {
 } from "react"
 import {
   LibraryOpenError,
+  isProvider,
   load,
   threads,
   allMessages,
@@ -168,8 +179,9 @@ export function App() {
         <div className="blank profile-error">
           <h2>Chop couldn’t open your drafts</h2>
           <p>
-            If another copy of Chop is running, quit it with ⌘Q. Then restart
-            this copy to load your drafts and settings.
+            If another copy of Chop is running,{" "}
+            {mac ? "quit it with ⌘Q" : "close it"}. Then restart this copy to
+            load your drafts and settings.
           </p>
           <button
             className="pill"
@@ -369,15 +381,31 @@ function NameButton({
   )
 }
 
+// A phone shows one pane at a time, with the sidebar over it.
+const onPhone = () => web && window.innerWidth < 720
+type Place = { stack: string[]; index: number }
+// A browser tab can reload, go back or open a link to a video.
+function startingPlace(videos: Video[]): Place {
+  const place: Place | null = web ? history.state : null
+  if (place?.stack?.[place.index]) return place
+  const id = web ? decodeURIComponent(location.hash.slice(1)) : ""
+  const known =
+    ["library", "styles", "archive"].includes(id) ||
+    videos.some((v) => threads(v).some((t) => route(v.id, t.id) === id))
+  return { stack: [known ? id : "new"], index: 0 }
+}
+
 function Workspace({
   libraryData,
 }: {
   libraryData: NonNullable<typeof initial>
 }) {
   const [narrow, setNarrow] = useState(() => window.innerWidth < 1050)
+  const [phone, setPhone] = useState(onPhone)
   useEffect(() => {
     function resized() {
       setNarrow(window.innerWidth < 1050)
+      setPhone(onPhone())
     }
     window.addEventListener("resize", resized)
     return () => window.removeEventListener("resize", resized)
@@ -417,14 +445,16 @@ function Workspace({
     localStorage.theme = appearance
   }, [theme, appearance])
   const [videos, save] = useState(libraryData.videos),
-    [navigation, navigate] = useState(() => ({
-      stack: ["new"],
-      index: 0,
-      visited: visit(
-        JSON.parse(localStorage.getItem(recentsKey) || "[]"),
-        "new"
-      ),
-    })),
+    [navigation, navigate] = useState(() => {
+      const place = startingPlace(libraryData.videos)
+      return {
+        ...place,
+        visited: visit(
+          JSON.parse(localStorage.getItem(recentsKey) || "[]"),
+          place.stack[place.index]
+        ),
+      }
+    }),
     [width, resize] = useState(Number(localStorage.chatWidth) || 40),
     [sidebarChoice, toggle] = useState<boolean>(),
     [filter, search] = useState(""),
@@ -463,6 +493,14 @@ function Workspace({
   const [exported, setExported] = useState<Record<string, boolean>>({})
   const [jobs, setJobs] = useState<Record<string, Progress>>({})
   const { stack, index, visited } = navigation
+  useEffect(() => {
+    if (!web) return
+    const place: Place = { stack, index }
+    const address = "#" + encodeURIComponent(stack[index])
+    if (index > (history.state?.index ?? index))
+      history.pushState(place, "", address)
+    else history.replaceState(place, "", address)
+  }, [stack, index])
   useEffect(() => {
     localStorage.setItem(recentsKey, JSON.stringify(visited))
   }, [visited])
@@ -552,7 +590,10 @@ function Workspace({
       .tools()
       .then((t) => {
         setTools(t)
-        if (!t.Codex && t["Claude Code"]) setDetected("claude")
+        if (!t.Codex)
+          setDetected(
+            t["Claude Code"] ? "claude" : t.Antigravity ? "agy" : "codex"
+          )
       })
       .catch(() => setTools({}))
   }, [])
@@ -640,7 +681,9 @@ function Workspace({
     setDest((old) => ({ ...old, [slot]: v.project }))
     open(slot)
   }
-  const [preview, setPreview] = useState(localStorage.preview !== "hidden")
+  const [preview, setPreview] = useState(
+    () => !onPhone() && localStorage.preview !== "hidden"
+  )
   const [bindings, setBindings] = useState(loadKeys)
   const { storage, manageDownloads } = useDownloadStorage(libraryData.root)
   const snapshot = JSON.stringify({
@@ -703,8 +746,7 @@ function Workspace({
         defaults.reasoning.pick(value)
         break
       case "provider":
-        if (value === "codex" || value === "claude")
-          defaults.pickProvider(value)
+        if (isProvider(value)) defaults.pickProvider(value)
         break
       case "reload":
         location.reload()
@@ -721,7 +763,7 @@ function Workspace({
   }, [snapshot])
   useEffect(() => {
     localStorage.chatWidth = String(width)
-    localStorage.preview = preview ? "shown" : "hidden"
+    if (!onPhone()) localStorage.preview = preview ? "shown" : "hidden"
   }, [width, preview])
   useLayoutEffect(() => {
     if (preview) return
@@ -809,6 +851,37 @@ function Workspace({
       .then((states) => setJobs((old) => ({ ...states, ...old })))
     return unsubscribe
   }, [])
+  const saving = useRef(false)
+  // Another device saved something, or this one slept through its events.
+  const reload = useEffectEvent(async () => {
+    if (saving.current) return
+    const [library, styles, states] = await Promise.all([
+      window.chop.open(),
+      window.chop.styles(),
+      window.chop.active(),
+    ])
+    samples.splice(0, samples.length, ...styles)
+    save(library.videos.map(hydrate))
+    setPools(library.pools)
+    setJobs((old) => ({
+      ...Object.fromEntries(Object.entries(old).filter(([id]) => !active(id))),
+      ...states,
+    }))
+  })
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stop = window.chop.web?.onChange(() => {
+      clearTimeout(timer)
+      timer = setTimeout(
+        () => void reload().catch((e) => console.error("Could not refresh", e)),
+        300
+      )
+    })
+    return () => {
+      clearTimeout(timer)
+      stop?.()
+    }
+  }, [])
   function ask(id: string, threadId = id) {
     setJobs((old) => ({
       ...old,
@@ -828,6 +901,10 @@ function Workspace({
 
   const open = useCallback(
     (id: string) => {
+      if (onPhone()) {
+        toggle(false)
+        setPreview(false)
+      }
       showGuide(null)
       showMedia(false)
       editCut(false)
@@ -950,20 +1027,56 @@ function Workspace({
         )?.id ?? "library"
       )
   }
-  const travel = useCallback(
-    (step: number) => {
+  const visitPlace = useCallback(
+    (find: (n: Place) => Place) => {
+      if (onPhone()) toggle(false)
       showGuide(null)
       editTitle(undefined)
       renameProject(undefined)
       confirmRemoval(undefined)
       setNaming(false)
       navigate((n) => {
-        const index = Math.max(0, Math.min(n.index + step, n.stack.length - 1))
-        return { ...n, index, visited: visit(n.visited, n.stack[index]) }
+        const { stack, index } = find(n)
+        return { stack, index, visited: visit(n.visited, stack[index]) }
       })
     },
     [showGuide]
   )
+  const travel = useCallback(
+    (step: number) => {
+      // The browser's own Back button moves through the same pages.
+      if (web) {
+        if (step > 0 || history.state?.index > 0) history.go(step)
+        return
+      }
+      visitPlace((n) => ({
+        ...n,
+        index: Math.max(0, Math.min(n.index + step, n.stack.length - 1)),
+      }))
+    },
+    [visitPlace]
+  )
+  const moved = useEffectEvent(({ state }: PopStateEvent) => {
+    const place: Place | null = state
+    if (!place) return
+    // The first step back from the timeline or a file closes it.
+    if (task && place.index < index) {
+      task.close()
+      history.forward()
+      return
+    }
+    // Keep the live stack, which leaves out videos that were deleted.
+    visitPlace((n) => ({
+      stack: n.stack[place.index] ? n.stack : place.stack,
+      index: place.index,
+    }))
+  })
+  useEffect(() => {
+    if (!web) return
+    const listener = (e: PopStateEvent) => moved(e)
+    window.addEventListener("popstate", listener)
+    return () => window.removeEventListener("popstate", listener)
+  }, [])
   const videoJob = jobs[page]
   const currentJob =
     !videoJob?.ownerId &&
@@ -1131,7 +1244,7 @@ function Workspace({
         name: f.name,
         mime:
           "folder" in f
-            ? "inode/directory"
+            ? (f.mime ?? "inode/directory")
             : f.type || "application/octet-stream",
       }
     })
@@ -1157,7 +1270,6 @@ function Workspace({
   const editFromShortcut = useEffectEvent(() => {
     if (video) openTimeline(video)
   })
-  const saving = useRef(false)
   async function update(v: Video, selected = v.id) {
     if (saving.current) return false
     saving.current = true
@@ -1179,7 +1291,9 @@ function Workspace({
         reason.includes("Missing folder")
           ? "An attached folder has moved or been deleted. Remove it, then attach it again."
           : reason.includes("ENOSPC")
-            ? "There isn’t enough space on this Mac to save the attached files."
+            ? "There isn’t enough space on this " +
+              device +
+              " to save the attached files."
             : "Couldn’t save this video. Check that the attached files are still available, then try again."
       )
       return false
@@ -1327,7 +1441,13 @@ function Workspace({
   )
   const cut = !!video && hasCut(video)
   const visiblePreview = preview && !!(media.length || cut)
-  const sidebar = sidebarChoice ?? !(narrow && visiblePreview)
+  const sidebar = phone
+    ? !!sidebarChoice
+    : (sidebarChoice ?? !(narrow && visiblePreview))
+  function attach(asset: Asset) {
+    insert.current?.(asset)
+    if (phone) setPreview(false)
+  }
   const showOriginal = !cut
   function playSource(file: string, start: number, end: number) {
     const source = media.find((a) => a.media === file)
@@ -1466,14 +1586,18 @@ function Workspace({
       { label: "Project Media", id: "media" },
       { label: "-" },
       { label: "Rename Project…", id: "rename", enabled: !locked },
-      { label: "Show in Finder", id: "show" },
+      { label: "Show in " + fileManager, id: "show" },
       { label: "-" },
       {
         label: hiddenProjects.has(name) ? "Restore Project" : "Archive Project",
         id: "archive",
         enabled: !locked,
       },
-      { label: "Move Project to Trash…", id: "trash", enabled: !locked },
+      {
+        label: "Move Project to " + trash + "…",
+        id: "trash",
+        enabled: !locked,
+      },
     ])
     if (choice === "archive") archiveProject(name, !hiddenProjects.has(name))
     if (choice === "new") startVideo(name)
@@ -1547,7 +1671,7 @@ function Workspace({
             d?.content?.map((n) => n.attrs?.item) ??
             []
           ).some((a) =>
-            a?.src?.startsWith("chop://pool/" + removalPool?.key + "/")
+            a?.src?.startsWith(mediaRoot + "pool/" + removalPool?.key + "/")
           )
         )
       ) {
@@ -1680,14 +1804,18 @@ function Workspace({
         children: projectOptions(v.project),
         enabled: !locked,
       },
-      { label: "Show in Finder", id: "show" },
+      { label: "Show in " + fileManager, id: "show" },
       { label: "-" },
       {
         label: hidden ? "Restore from Archive" : "Archive",
         id: "archive",
         enabled: !locked,
       },
-      { label: "Move Video to Trash…", id: "trash", enabled: !locked },
+      {
+        label: "Move Video to " + trash + "…",
+        id: "trash",
+        enabled: !locked,
+      },
     ])
     if (id) await videoAction(v, row, id)
   }
@@ -1932,7 +2060,7 @@ function Workspace({
           () => openTimeline(video),
           bindings.timeline
         )
-      add("Show video in Finder", Folder02Icon, action("show"))
+      add("Show video in " + fileManager, Folder02Icon, action("show"))
       if (!busy && !active(page)) {
         add("Rename video", Edit02Icon, action("rename"))
         add("Next episode", Add01Icon, action("episode"))
@@ -1943,7 +2071,7 @@ function Workspace({
           action("archive")
         )
         add(
-          "Move video to Trash…",
+          "Move video to " + trash + "…",
           Delete02Icon,
           action("trash"),
           undefined,
@@ -1966,7 +2094,7 @@ function Workspace({
         )
     }
     if (!task && project) {
-      add("Show project in Finder", Folder02Icon, async () =>
+      add("Show project in " + fileManager, Folder02Icon, async () =>
         warn(await window.chop.showProject(project))
       )
       if (!busy && !videos.some((v) => v.project === project && active(v.id))) {
@@ -1979,7 +2107,7 @@ function Workspace({
           renameProject({ name: project, row: "heading" })
         )
         add(
-          "Move project to Trash…",
+          "Move project to " + trash + "…",
           Delete02Icon,
           () =>
             confirmRemoval({ kind: "project", id: project, title: project }),
@@ -2057,7 +2185,7 @@ function Workspace({
     }
     function keys(e: KeyboardEvent) {
       if (e.isComposing || e.defaultPrevented) return
-      if (e.metaKey && e.key === ",") {
+      if (primary(e) && e.key === ",") {
         e.preventDefault()
         window.chop.openSettings()
         return
@@ -2280,7 +2408,7 @@ function Workspace({
           <header>
             <button
               aria-label="Toggle sidebar"
-              title={"Toggle sidebar (" + bindings.sidebar + ")"}
+              title={"Toggle sidebar (" + keyLabel(bindings.sidebar) + ")"}
               aria-expanded={sidebar}
               onClick={() => toggle(!sidebar)}
             >
@@ -2421,7 +2549,7 @@ function Workspace({
                 title={
                   (preview ? "Hide" : "Show") +
                   " preview (" +
-                  bindings.preview +
+                  keyLabel(bindings.preview) +
                   ")"
                 }
                 onClick={() => setPreview(!preview)}
@@ -2439,6 +2567,13 @@ function Workspace({
               </button>
             )}
           </header>
+          {phone && sidebar && (
+            <button
+              className="scrim"
+              aria-label="Close sidebar"
+              onClick={() => toggle(false)}
+            />
+          )}
           <aside inert={!sidebar} aria-hidden={!sidebar}>
             <button
               className={creating ? "current" : ""}
@@ -2446,7 +2581,7 @@ function Workspace({
             >
               {creating && selection}
               <Icon icon={creating ? ChatIcon : Add01Icon} size={19} />
-              New video<kbd>{bindings.video}</kbd>
+              New video<kbd>{keyLabel(bindings.video)}</kbd>
             </button>
             <button
               className={page === "library" && !project ? "current" : ""}
@@ -2543,7 +2678,7 @@ function Workspace({
               </button>
               <button
                 className="bottom"
-                title={"Command palette (" + bindings.palette + ")"}
+                title={"Command palette (" + keyLabel(bindings.palette) + ")"}
                 aria-label="Command palette"
                 onClick={() => showCommands()}
               >
@@ -2569,7 +2704,7 @@ function Workspace({
                   <strong>
                     {removal.kind === "draft" ? "Discard" : "Move"} “
                     {removal.title}”
-                    {removal.kind !== "draft" ? " to Trash" : ""}?
+                    {removal.kind !== "draft" ? " to " + trash : ""}?
                   </strong>
                   <small>
                     {removal.kind === "project"
@@ -2585,7 +2720,7 @@ function Workspace({
                   Cancel
                 </button>
                 <button className="danger" disabled={busy} onClick={removeItem}>
-                  {removal.kind === "draft" ? "Discard" : "Move to Trash"}
+                  {removal.kind === "draft" ? "Discard" : "Move to " + trash}
                 </button>
               </div>
             )}
@@ -2971,6 +3106,27 @@ function Workspace({
                   }
                   key={video.id}
                 >
+                  {phone && (cut || media.length > 0) && (
+                    <div className="pane-tabs" role="tablist">
+                      <button
+                        role="tab"
+                        aria-selected={!preview}
+                        onClick={() => setPreview(false)}
+                      >
+                        Chat
+                      </button>
+                      <button
+                        role="tab"
+                        aria-selected={preview}
+                        onClick={() => setPreview(true)}
+                      >
+                        Preview
+                        {!preview && unseen[page] && (
+                          <i role="status" aria-label="New cut" />
+                        )}
+                      </button>
+                    </div>
+                  )}
                   <div className="chat" style={{ width: width + "%" }}>
                     <StyleIdeas
                       key={threadId}
@@ -3093,6 +3249,7 @@ function Workspace({
                               j < queueStart
                                 ? undefined
                                 : {
+                                    canSteer: currentJob?.provider !== "agy",
                                     change: currentJob?.inputId
                                       ? (action) =>
                                           changeQueued(
@@ -3263,7 +3420,7 @@ function Workspace({
                             }}
                             asset={asset}
                             video={video}
-                            attach={(a) => insert.current?.(a)}
+                            attach={attach}
                           />
                         ) : (
                           <Review
@@ -3286,7 +3443,7 @@ function Workspace({
                             video={video}
                             job={videoJob}
                             disabled={busy || active(page)}
-                            attach={(a) => insert.current?.(a)}
+                            attach={attach}
                             update={(changes) =>
                               save((all) =>
                                 all.map((v) =>

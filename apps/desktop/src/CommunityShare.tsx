@@ -1,3 +1,4 @@
+import { device, mediaRoot } from "./platform"
 import { SearchField } from "./SearchField"
 import { useEffect, useMemo, useState } from "react"
 import { useAction } from "convex/react"
@@ -262,7 +263,7 @@ export function Publish({
                   options.length +
                   " selected. Up to three stills, cover first. "
                 : "No still images available. "}
-            Videos and other files stay on this Mac.
+            Videos and other files stay on this {device}.
           </p>
           {options.length > 0 && (
             <div>
@@ -286,7 +287,7 @@ export function Publish({
                     <img
                       loading="lazy"
                       alt=""
-                      src={"chop://styles/" + style.id + "/" + media}
+                      src={mediaRoot + "styles/" + style.id + "/" + media}
                     />
                     {invalid && <span>Unavailable</span>}
                     {index >= 0 && <span>{index ? index + 1 : "Cover"}</span>}

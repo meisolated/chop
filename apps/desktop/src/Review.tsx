@@ -1,3 +1,12 @@
+import {
+  fileManager,
+  keyLabel,
+  mac,
+  mediaRoot,
+  letterCode,
+  primary,
+  web,
+} from "./platform"
 import { actionFor, useBindings } from "./keybindings"
 import {
   useLayoutEffect,
@@ -160,6 +169,8 @@ export function Review({
   const [look, setLook] = useState<Record<string, string>>({})
   const manage = useContext(ManageStyles)
   const ready = useRef(false)
+  // Over a network a cut takes a moment to load. Keep a press until then.
+  const pressed = useRef(false)
   const [loaded, setLoaded] = useState<string>()
   // A quick undo can revisit this revision before the intervening iframe
   // loads. Its replacement must report ready before we request layer bounds.
@@ -167,6 +178,7 @@ export function Review({
   const stopAt = useRef(Infinity)
   useLayoutEffect(() => {
     ready.current = false
+    pressed.current = false
     stopAt.current = Infinity
     keyAnchor.current = null
     anchor.current = 0
@@ -307,6 +319,10 @@ export function Review({
     )
   }
   function toggle() {
+    if (!ready.current) {
+      pressed.current = !pressed.current
+      return
+    }
     if (closeEditor || playing || !hasRange) return send("toggle")
     stopAt.current = end
     send("replay", {
@@ -390,6 +406,10 @@ export function Review({
         show(at.current)
         send("seek", { time: at.current })
       }
+      if (type === "ready" && pressed.current) {
+        pressed.current = false
+        togglePlayback()
+      }
       if (type === "time" && Number.isFinite(time)) {
         if (!ready.current) return
         if (time >= stopAt.current) {
@@ -469,7 +489,12 @@ export function Review({
           !(e.target as HTMLElement).closest(".review-panel"))
       )
         return
-      if (e.metaKey && !e.ctrlKey && !e.altKey && e.code === "KeyZ") {
+      if (
+        primary(e) &&
+        e.metaKey !== e.ctrlKey &&
+        !e.altKey &&
+        letterCode(e) === "KeyZ"
+      ) {
         if (!e.shiftKey && !e.repeat) undoEdit(e)
         return
       }
@@ -585,7 +610,8 @@ export function Review({
         sandbox="allow-scripts allow-same-origin"
         className="composition"
         key={revision}
-        src={"chop://" + id + "/player.html"}
+        allow="autoplay; fullscreen"
+        src={mediaRoot + id + "/player.html"}
       />
     </div>
   )
@@ -660,7 +686,7 @@ export function Review({
         )}
         <button
           className="open-timeline"
-          title={"Open Timeline Editor (" + bindings.timeline + ")"}
+          title={"Open Timeline Editor (" + keyLabel(bindings.timeline) + ")"}
           aria-label="Edit timeline"
           disabled={locked}
           onClick={async () => {
@@ -810,7 +836,7 @@ export function Review({
             title={
               hasRange
                 ? "Play selection"
-                : "Play or pause (" + bindings.play + ")"
+                : "Play or pause (" + keyLabel(bindings.play) + ")"
             }
             onClick={toggle}
           >
@@ -842,7 +868,7 @@ export function Review({
                 aria-label="Fit preview"
                 data-command="Fit preview"
                 data-shortcut={bindings.zoomFit}
-                title={"Fit preview (" + bindings.zoomFit + ")"}
+                title={"Fit preview (" + keyLabel(bindings.zoomFit) + ")"}
                 onClick={() => zoomTo(1)}
               >
                 <Icon icon={FitToScreenIcon} size={16} strokeWidth={1.8} />
@@ -854,10 +880,12 @@ export function Review({
               aria-haspopup="menu"
               data-command="Zoom preview"
               title={
-                "Zoom preview (pinch, or " +
-                bindings.zoomIn +
+                "Zoom preview (" +
+                (mac ? "pinch" : "Ctrl+scroll") +
+                ", or " +
+                keyLabel(bindings.zoomIn) +
                 " and " +
-                bindings.zoomOut +
+                keyLabel(bindings.zoomOut) +
                 ")"
               }
               onClick={async (e) => {
@@ -948,7 +976,7 @@ export function Review({
             className="comment"
             data-command="Comment on cut"
             data-shortcut={bindings.comment}
-            title={"Add timing to prompt (" + bindings.comment + ")"}
+            title={"Add timing to prompt (" + keyLabel(bindings.comment) + ")"}
             onClick={() => {
               seek(start)
               mark([])
@@ -1041,7 +1069,7 @@ export function Review({
               Play file
             </button>
             <button onClick={() => window.chop.lastExport(id, "reveal")}>
-              Show in Finder
+              {web ? "Download" : "Show in " + fileManager}
             </button>
           </div>
         )}
